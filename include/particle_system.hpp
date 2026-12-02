@@ -25,33 +25,22 @@ struct particle_system_2D{
 
     std::vector<bool> just_added;
 
-
     
 
 
-   void add_particle(Vector2 pos, Vector2 vel={500,150}, Vector2 acc={0,gravity}, float rad=20, float mass=20, float charge=0){
-    pos_list.push_back(pos);
-    prev_pos_list.push_back(pos);
-    vel_list.push_back(vel);
-    acc_list.push_back(acc);
-    rad_list.push_back(rad);
-    mass_list.push_back(mass);
-    charge_list.push_back(charge);
+    
+
 
    
-    
-    
-    just_added.push_back(true);
-   }
 
-   void add_particle(Vector2 pos, float rad, float mass){
+   void add_particle(Vector2 pos, Vector2 vel, Vector2 acc, float rad, float mass, float charge){
         pos_list.push_back(pos);
         prev_pos_list.push_back(pos);
-        vel_list.push_back({500,150});
-        acc_list.push_back({0,gravity});
+        vel_list.push_back(vel);
+        acc_list.push_back(acc);
         rad_list.push_back(rad);
         mass_list.push_back(mass);
-        charge_list.push_back(0);
+        charge_list.push_back(charge);
 
         just_added.push_back(true);
 
@@ -144,7 +133,6 @@ inline void collision_to_wall(particle_system_2D &system, float dt,float width,f
 
 
 
-// couloumb force can be added
 
 
 

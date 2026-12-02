@@ -4,27 +4,27 @@
 **Work In Progress**
 
 
-AI did most of the math calculations for verlet integration and impulse calculations for particles after collision. Other stuff like code structures, code logic, and optimizations are done by me.
+**AI did most of the math calculations for verlet integration and impulse calculations. Other stuff like code structures, code logic, and optimizations are done by me.**
 
 
 
 ## Optimizations
 - SIMD vectorization 
-- gpu compute path
-- spatial grid
+- Hierarchical grid
 
 
 
 
 ## TO-DO
 
-- Collision, grid system(spatial grid) {X}
-- Make a restitution slider. {}
-- There can be sliders for the current particle that will be added(mass,charge, radius, velocity, acceleration, etc...) {}
-- Maybe particles can also be created by using a slingshot feature, when left mouse button is down it will enter a slingshot state and it will determine the velcoity of the particle{}
+- Collision(Particle to particle and wall to particle) and grid system(Hierarchical grid) {X}
+- Sliders for the current particle that will be added(mass,charge, radius, velocity, acceleration, etc...) {X}
 - Add fluid and gas sim. {}
 - Add 3D and 1D sim {}
-- Normal kinematics equations, spring, centripedal force, gravity, electromagnetic {}
+- Normal kinematics equations{X} , spring{} , centripedal force{}, electromagnetic {}
+- get xyz data from accelerometer and treat the simulation window as a box, when xyz values changes the box moves. {}
+- Add both CUDA and compute shaders{}
+
 
 
 
@@ -36,6 +36,9 @@ AI did most of the math calculations for verlet integration and impulse calculat
 
 Raygui source code can be found here: https://github.com/raysan5/raygui
 
+Raylib source code can be found here: https://github.com/raysan5/raylib
+
+
 
 
 **If the raylib library was installed globally and Raygui was compiled from the source code:**
@@ -43,3 +46,10 @@ Raygui source code can be found here: https://github.com/raysan5/raygui
 - g++ main.cpp -o test -I"Raygui src folder path" -L"Raygui folder path" -lraylib
 
 - If the raylib was also compiled from source, it can be linked to the end.
+
+
+
+## Mistakes
+
+
+- I first used a spatial grid, but when I added some particles that varied in size, the grid was reconstructed using the radius of the bigger particle and the smaller particles that are very far apart started to get into the same cell, and they were also checked for collision. Switched to a multi-level spatial grid, I also think an AABB tree can be used, but I think it is often used for simulation where objects have a large gap between them, so I do not need it.

@@ -8,21 +8,32 @@
 
 
 
+static constexpr int    DENSE_THRESHOLD     = 8;
+static constexpr int    FINE_DIM            = 2;     // 2x2 sub-cells
+static constexpr int    FINE_PER_CELL       = FINE_DIM * FINE_DIM;
+static constexpr double RATIO_THRESHOLD = 4.0;  // max_rad / min_rad
+
 struct grid{
-    double cell_size;
+    double cell_size;         // 
+    double fine_cell_size;    // cell_size / FINE_DIM
     int num_rows;
     int num_cols;
     int num_cells;
 
-    // bucket[i] = list of particle indices in cell i
-    //indexed by row * num_cols + col
-    // can look like this : [[1,3,5],[6,7,2],...]
+   
     std::vector<std::vector<int>> bucket;
+    std::vector<std::array<int,4>> neighbors;
 
-    std::vector<std::array<int,4>> neighbors;   // num_cells entries, -1 = unused
+    //for hierarchical level
+    std::vector<std::vector<int>> fine_bucket;
+    std::vector<unsigned char>    fine_dense;
+
+    
+    bool hierarchical = false;
 
     grid(double cell_size, float width, float height)
         : cell_size(cell_size),
+          fine_cell_size(cell_size / FINE_DIM),
           num_rows((int)std::ceil(height / cell_size)),
           num_cols((int)std::ceil(width  / cell_size)),
           num_cells(num_rows * num_cols)
@@ -31,16 +42,18 @@ struct grid{
         build_neighbors();
     }
 
-
     void clear() {
         for (auto &b : bucket) b.clear();
+        for (auto &b : fine_bucket) b.clear();
+        std::fill(fine_dense.begin(), fine_dense.end(), 0);
+        hierarchical = false;
     }
 
     void resize(){
         bucket.assign(num_cells, {});
-
         neighbors.assign(num_cells, {-1, -1, -1, -1});
-
+        fine_bucket.assign((size_t)num_cells * FINE_PER_CELL, {});
+        fine_dense.assign(num_cells, 0);
     }
 
     int cell_index(int row, int col) const {
@@ -55,94 +68,109 @@ struct grid{
         return cell_index(row, col);
     }
 
-
-    void build(particle_system_2D &system) {
-        clear();
-
-        int n = system.get_size();
-
-        for (int i = 0; i < n; ++i) {
-            int c = cell_of(system.pos_list[i].x, system.pos_list[i].y);
-            bucket[c].push_back(i);
-        }
+    int fine_subcell_of(int coarse_cell, float x, float y) const {
+        int col = coarse_cell % num_cols;
+        int row = coarse_cell / num_cols;
+        double ox = col * cell_size;
+        double oy = row * cell_size;
+        int fx = std::clamp((int)std::floor((x - ox) / fine_cell_size), 0, FINE_DIM - 1);
+        int fy = std::clamp((int)std::floor((y - oy) / fine_cell_size), 0, FINE_DIM - 1);
+        return fy * FINE_DIM + fx;
     }
 
     
 
-    //half neighbor checking, puts the 4 adjacent cells to the neighbor list.
-    void build_neighbors() {
-        
 
+    void build(float size_ratio, particle_system_2D &system) {
+        clear();
 
+        int n = system.get_size();
 
+        // Insert everything into the coarse level.
+        for (int i = 0; i < n; ++i) {
+            int c = cell_of(system.pos_list[i].x, system.pos_list[i].y);
+            bucket[c].push_back(i);
+        }
+
+        // Decide whether the hierarchy is worth building.
+        hierarchical = (size_ratio >= RATIO_THRESHOLD);
+        if (!hierarchical) return;
+
+        // Mark dense coarse cells and build their fine sub-grids.
         for (int c = 0; c < num_cells; ++c) {
-            int row = c / num_cols, col = c % num_cols;
-            int n = 0;
-
-           
-            
-            if (col + 1 < num_cols) {
-                //right of the current cell
-                neighbors[c][n++] = c + 1;
+            if ((int)bucket[c].size() <= DENSE_THRESHOLD) continue;
+            fine_dense[c] = 1;
+            for (int i : bucket[c]) {
+                int k = fine_subcell_of(c, system.pos_list[i].x, system.pos_list[i].y);
+                fine_bucket[(size_t)c * FINE_PER_CELL + k].push_back(i);
             }
-            
-            if (row + 1 < num_rows) {
-                int below = c + num_cols;
-
-                if (col - 1 >= 0){
-                    //bottom-left of the current cell
-                    neighbors[c][n++] = below - 1;
-                }
-
-                //below of the current cell
-                neighbors[c][n++] = below;
-
-
-                
-                if (col + 1 < num_cols) {
-                    //bottom-right of the current cell
-                    neighbors[c][n++] = below + 1;
-                }
-                
-            }
-
-            
         }
     }
 
+    void build_neighbors() {
+        for (int c = 0; c < num_cells; ++c) {
+            int row = c / num_cols, col = c % num_cols;
+            int n = 0;
+            if (col + 1 < num_cols) neighbors[c][n++] = c + 1;
+            if (row + 1 < num_rows) {
+                int below = c + num_cols;
+                if (col - 1 >= 0) neighbors[c][n++] = below - 1;
+                neighbors[c][n++] = below;
+                if (col + 1 < num_cols) neighbors[c][n++] = below + 1;
+            }
+        }
+    }
 };
 
 
-
-
-
-// we will get which particle index is stored in which grid cell from the Grid's bucket vector.
 inline void collision_to_particle(particle_system_2D &system, const grid &Grid) {
     for (int c = 0; c < Grid.num_cells; ++c) {
         const std::vector<int> &B = Grid.bucket[c];
+        if (B.empty()) continue;
 
-        // same cell
-        for (size_t a = 0; a < B.size(); ++a){
-            for (size_t b = a + 1; b < B.size(); ++b){
-                resolve_pair(system, B[a], B[b]);
-            }
-                
-        }
-            
+        if (Grid.hierarchical && Grid.fine_dense[c]) {
+            // ----- Dense coarse cell: use fine sub-grid --------------------
+            const size_t base = (size_t)c * FINE_PER_CELL;
 
-        //neighbors
-        for (int q = 0; q < 4; ++q) {
-            int nc = Grid.neighbors[c][q];
+            for (int fy = 0; fy < FINE_DIM; ++fy) {
+                for (int fx = 0; fx < FINE_DIM; ++fx) {
+                    const std::vector<int> &F =
+                        Grid.fine_bucket[base + fy * FINE_DIM + fx];
 
-            if (nc ==-1) continue;  // unused(no neighbor)
+                    for (size_t a = 0; a < F.size(); ++a)
+                        for (size_t b = a + 1; b < F.size(); ++b)
+                            resolve_pair(system, F[a], F[b]);
 
-            const std::vector<int> &N = Grid.bucket[nc];
-            
-            for (int i : B){
-                for (int j : N){
-                    resolve_pair(system, i, j);
+                    if (fx + 1 < FINE_DIM) {
+                        const std::vector<int> &FR =
+                            Grid.fine_bucket[base + fy * FINE_DIM + (fx + 1)];
+                        for (int i : F) for (int j : FR) resolve_pair(system, i, j);
+                    }
+                    if (fy + 1 < FINE_DIM) {
+                        const std::vector<int> &FB =
+                            Grid.fine_bucket[base + (fy + 1) * FINE_DIM + fx];
+                        for (int i : F) for (int j : FB) resolve_pair(system, i, j);
+                    }
+                    if (fy + 1 < FINE_DIM && fx + 1 < FINE_DIM) {
+                        const std::vector<int> &FBR =
+                            Grid.fine_bucket[base + (fy + 1) * FINE_DIM + (fx + 1)];
+                        for (int i : F) for (int j : FBR) resolve_pair(system, i, j);
+                    }
                 }
             }
+        } else {
+            // ----- Flat mode (or sparse cell): brute force ----------------
+            for (size_t a = 0; a < B.size(); ++a)
+                for (size_t b = a + 1; b < B.size(); ++b)
+                    resolve_pair(system, B[a], B[b]);
+        }
+
+        // ----- Cross-coarse-cell pairs (always via coarse buckets) --------
+        for (int q = 0; q < 4; ++q) {
+            int nc = Grid.neighbors[c][q];
+            if (nc == -1) continue;
+            const std::vector<int> &N = Grid.bucket[nc];
+            for (int i : B) for (int j : N) resolve_pair(system, i, j);
         }
     }
 }
