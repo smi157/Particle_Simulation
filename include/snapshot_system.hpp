@@ -32,7 +32,7 @@ inline void restore(particle_system_2D &s, const snapshot &snap) {
 
 
 
-inline void paused_simulation(particle_system_2D &test, grid &Grid, float frame_dt, int substeps, float vel_damp, float width, float height, float size_ratio) {
+inline void paused_simulation(particle_system_2D &test, grid &Grid, float frame_dt, int substeps, float vel_damp, float width, float height) {
     float substep_dt = frame_dt / substeps; // frame_dt is redefined here, it is now "paused_delta_time". Substep value stay the same. 
 
     for (int s = 0; s < substeps; ++s) {
@@ -40,7 +40,7 @@ inline void paused_simulation(particle_system_2D &test, grid &Grid, float frame_
         collision_to_wall(test, substep_dt, width, height);
 
 
-        Grid.build(size_ratio, test);
+        Grid.build(test);
         collision_to_particle(test, Grid);
 
         

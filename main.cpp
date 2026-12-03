@@ -54,10 +54,8 @@ int main(){
 
 
     
-    float curr_rad = 20;
-    float true_min_rad=20;
-    float true_max_rad = curr_rad;
-
+    
+    float curr_rad=20;
     float curr_mass=20;
     float curr_vel_x=500;
     float curr_vel_y=150;
@@ -68,12 +66,12 @@ int main(){
 
 
 
-    double cell_size = 2.0 * curr_rad;
-    grid Grid{cell_size, width, height};
-   
+    
+    grid Grid{16.0, width, height};   
+
     Rectangle button_to_spawn_particle = {0, 0, width, height};
 
-    Rectangle slider_hitbox_rad = { 200, 170, 400, 30 };
+    Rectangle slider_hitbox_rad = {200, 170, 400, 30};
     Rectangle slider_hitbox_mass = {200, 210, 400, 30};
     Rectangle slider_vel_x = {200,250,400,30};
     Rectangle slider_vel_y = {200,290,400,30};
@@ -125,13 +123,9 @@ int main(){
             if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)){
                 test.add_particle(mousePos,{curr_vel_x,curr_vel_y},{curr_acc_x,curr_acc_y},curr_rad,curr_mass,curr_charge);
 
-                if (curr_rad>true_max_rad){
-                    true_max_rad= curr_rad;
-                }
+                
 
-                if (curr_rad<true_min_rad){
-                    true_min_rad=curr_rad;
-                }
+                
 
                 if (paused) {
                     history.clear();
@@ -145,12 +139,7 @@ int main(){
 
         
 
-        double desired_cell = 2.0 * true_max_rad;
         
-        if (desired_cell != Grid.cell_size) {
-            cell_size = desired_cell;
-            Grid = grid(cell_size, width, height);
-        }
 
 
         
@@ -159,7 +148,7 @@ int main(){
             update_pos(test, substep_dt,vel_damp);
             collision_to_wall(test, substep_dt, width, height);
 
-            Grid.build(true_max_rad/true_min_rad,test);
+            Grid.build(test);
             collision_to_particle(test, Grid);
 
             
@@ -180,7 +169,7 @@ int main(){
                 
                 else {
                     // At the end, simulate a new frame, append, continue.
-                    paused_simulation(test, Grid, paused_delta_time, substeps, vel_damp, width, height,true_max_rad/true_min_rad );
+                    paused_simulation(test, Grid, paused_delta_time, substeps, vel_damp, width, height);
                     history.push_back(capture(test));
                     current_frame++;
                 }
