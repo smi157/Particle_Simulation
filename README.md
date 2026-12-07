@@ -20,7 +20,7 @@
 - Collision(Particle to particle and wall to particle) and grid system(Hierarchical grid) {X}
 - Sliders for the current particle that will be added(mass,charge, radius, velocity, acceleration, etc...) {X}
 - Add fluid and gas sim. {}
-- Add 3D and 1D sim {}
+- Add 3D and 2D sim {X}
 - Normal kinematics equations{X} , spring{} , centripedal force{}, electromagnetic {}
 - get xyz data from accelerometer and treat the simulation window as a box, when xyz values changes the box moves. {}
 - Add both CUDA and compute shaders{}
